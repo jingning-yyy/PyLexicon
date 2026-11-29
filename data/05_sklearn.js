@@ -217,5 +217,66 @@ MODULES.push({
       related: ['GridSearchCV', 'Pipeline'],
       tags: ['保存', '部署', '持久化', '模型'],
     },
+    {
+      name: 'GroupKFold-分组交叉', sig: 'GroupKFold(n_splits=5) → GridSearchCV(model, grid, cv=gkf) → fit(X, y, groups=样品id)',
+      brief: '按样品分组的交叉验证：同一样本多条数据时防数据泄漏的标准做法。',
+      examples: [
+        { title: '网格搜索 + 按样 5 折（实测写法）', code: `from sklearn.model_selection import GridSearchCV, GroupKFold\nfrom sklearn.neural_network import MLPRegressor\n\ngkf = GroupKFold(n_splits=5)\ngrid = GridSearchCV(MLPRegressor(max_iter=1000, random_state=42),\n                    param_grid,                    # 96 组全交叉也扛得住\n                    cv=gkf,\n                    scoring='neg_mean_squared_error',\n                    n_jobs=-1)\ngrid.fit(X_norm, y, groups=sample_ids)   # groups: 每行属于哪个样品\nprint(grid.best_params_, grid.best_score_)\nbest = grid.best_estimator_\n\n# 普通按行切折(没有分组概念)用 KFold:\nfrom sklearn.model_selection import KFold\nkf = KFold(n_splits=5, shuffle=True, random_state=42)` },
+      ],
+      pitfalls: [
+        '<b>同一样品测了多条谱/多次测量时必须按样分组</b>，否则训练折里有"测试样品的另一次测量"，指标虚高（数据泄漏）——实测口径全变。',
+        '<code>fit 必须传 groups</code>，长度和样本数一致；不传直接报错。',
+        "scoring 用 <b>'neg_mean_squared_error'</b>（sklearn 惯例分数越大越好，MSE 取负），所以 best_score_ 是负数，别当 bug。",
+        'GroupKFold 不支持 shuffle；要随机分组的用 GroupShuffleSplit。',
+      ],
+      related: ['GridSearchCV', 'cross_val_score', 'metrics'],
+      tags: ['交叉验证', '分组', '数据泄漏', '网格搜索'],
+    },
+    {
+      name: 'MLPRegressor', sig: 'MLPRegressor(hidden_layer_sizes=(64, 32), activation="relu", max_iter=1000, random_state=42)',
+      brief: 'sklearn 自带的多层感知机（BP 神经网络）回归，小数据量上比搭 torch 省事得多。',
+      examples: [
+        { title: '', code: `from sklearn.preprocessing import StandardScaler, MinMaxScaler\nfrom sklearn.decomposition import PCA\nfrom sklearn.neural_network import MLPRegressor\nfrom sklearn.metrics import r2_score\n\n# 实测管线: 标准化 -> PCA 降维 -> 再缩放, BP 吃归一化后的特征\nX1 = StandardScaler().fit_transform(X)\npca = PCA(n_components=0.80).fit(X1)\nX2 = MinMaxScaler().fit_transform(pca.transform(X1))\n\nbp = MLPRegressor(hidden_layer_sizes=(64, 32),   # 两个隐藏层: 64 -> 32\n                  activation='relu',\n                  max_iter=1000,\n                  random_state=42)\nbp.fit(X2, y)\nprint(r2_score(y, bp.predict(X2)))\nprint(bp.n_iter_, '轮')           # 实际迭代轮数, 判断有没有收敛\nprint(bp.loss_curve_[-1])         # 最后一轮损失` },
+      ],
+      pitfalls: [
+        '<b>输入必须先标准化/归一化</b>，原始量纲直接喂基本不收敛（收敛曲线不动、R² 为负）。',
+        '<code>ConvergenceWarning: Stochastic Optimizer</code> = 迭代不够：调大 max_iter、或把特征先 PCA 降维；压制警告治标不治本。',
+        'hidden_layer_sizes=(64, 32) 是<b>两层</b>（64 神经元层 + 32 神经元层），(100,) 才是单层 100。',
+        '小网格搜索(hidden/activation)配 GroupKFold 按样交叉，是小样本谱线建模的实测主力组合。',
+        '更大的网络/自定义损失/回调就该换 torch（见 nn.Module 条目）；MLPRegressor 的 early_stopping=True 只提供内置验证集早停。',
+      ],
+      related: ['GroupKFold-分组交叉', 'PCA-主成分', 'StandardScaler', 'GridSearchCV', '保存模型'],
+      tags: ['bp', '神经网络', 'mlp', '回归'],
+    },
+    {
+      name: 'HuberRegressor-稳健回归', sig: 'HuberRegressor(epsilon=1.35, alpha=0.01, max_iter=5000) / Ridge(alpha=1.0)',
+      brief: '对离群点鲁棒的线性回归：误差在 ε 内按平方算、超出按线性算，个别坏点拉不飞整条线。',
+      examples: [
+        { title: '', code: `from sklearn.linear_model import HuberRegressor, Ridge\n\n# epsilon=1.35 经典值: 1.35σ 内当正常点二次惩罚, 之外线性惩罚(抗离群)\n# alpha=L2 正则强度, max_iter 放大避免不收敛\nmodel = HuberRegressor(epsilon=1.35, alpha=0.01, max_iter=5000)\nmodel.fit(X_scaled, y)\n\n# 收敛不住时回退 Ridge 并标注口径(实测做法):\nfrom sklearn.exceptions import ConvergenceWarning\nimport warnings\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    model.fit(X_scaled, y)\n    fell_back = any('Convergence' in str(x.message) for x in w)\nif fell_back:\n    model = Ridge(alpha=1.0).fit(X_scaled, y)\n\n# 对比: LinearRegression 被一个坏点拽偏整条线, Huber 几乎不动` },
+      ],
+      pitfalls: [
+        "<b>epsilon 越小越抗离群</b>（更多点被当离群点），1.35 是正态假设下的经典值，没有理由别乱调。",
+        '迭代不收敛会发 ConvergenceWarning：先调大 max_iter（5000+），还不行回退 Ridge 并在结果里标注口径变了。',
+        '它是<b>线性</b>模型，只刻画线性关系；要稳健的非线性用树模型（对离群点天然鲁棒）。',
+        '<code>epsilon</code> 必须大于 1.0；Ridge 的 alpha 是纯 L2 正则、没有抗离群能力，两者别混为一谈。',
+      ],
+      related: ['线性与逻辑回归', 'MLPRegressor', 'metrics'],
+      tags: ['稳健回归', '离群点', 'huber', 'ridge'],
+    },
+    {
+      name: 'PCA-主成分', sig: 'PCA(n_components=0.95).fit_transform(X) / pca.explained_variance_ratio_ / pca.inverse_transform(X_pca)',
+      brief: '主成分降维：高维谱线特征压缩、去相关、看样品分布。',
+      examples: [
+        { title: '', code: `from sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\nimport matplotlib.pyplot as plt\n\nX_scaled = StandardScaler().fit_transform(X)   # 先标准化, 见坑 1\npca = PCA(n_components=0.95).fit(X_scaled)     # 小数=保留 95% 方差, 自动选成分数\nX_pca = pca.transform(X_scaled)\nprint(X.shape, '->', X_pca.shape)              # (n, 2000) -> (n, 12) 这种量级\nprint(pca.explained_variance_ratio_.round(3))  # 各主成分解释方差比例\nprint(pca.explained_variance_ratio_.cumsum())  # 累计比例, 找"拐点"定成分数\n\nplt.scatter(X_pca[:, 0], X_pca[:, 1])          # 前两主成分看样品分布/离群\nplt.xlabel('PC1'); plt.ylabel('PC2')\n\nX_back = pca.inverse_transform(X_pca)          # 逆变换回原空间(近似重建)` },
+      ],
+      pitfalls: [
+        '<b>必须先标准化</b>：量纲大的特征会垄断第一主成分，谱线场景标准动作 StandardScaler → PCA。',
+        'n_components 传<b>小数=保留方差比例</b>（0.95），传<b>整数=成分个数</b>（10），两种含义别混。',
+        '测试集只用 <code>transform</code>，用训练集 fit 过的 pca——与 StandardScaler 同一套防泄漏规矩；更省事的是把两步装进 Pipeline。',
+        'PCA 是无监督压缩，不是特征选择：成分没有物理含义，要可解释的特征重要性用树模型 + shap。',
+      ],
+      related: ['StandardScaler', 'Pipeline', 'MLPRegressor', 'metrics'],
+      tags: ['降维', 'pca', '可视化', '谱线'],
+    },
   ],
 });

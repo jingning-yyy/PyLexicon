@@ -146,6 +146,7 @@
         .concat([e.brief, e.returns])
         .concat(e.tags || [])
         .concat((e.params || []).map(function (p) { return p.n + ' ' + p.t + ' ' + p.d; }))
+        .concat(tableCells(e))
         .concat(e.pitfalls || []);
       var hay = norm(parts.join(' '));
       var ok = terms.every(function (t) { return hay.indexOf(t) >= 0; });
@@ -176,6 +177,9 @@
         if (norm(p.d).indexOf(nq) >= 0) s += 4;
       });
       (e.pitfalls || []).some(function (p) { return norm(p).indexOf(nq) >= 0; }) && (s += 8);
+      (e.table ? e.table.rows : []).some(function (r) {
+        return r.some(function (c) { return norm(String(c)).indexOf(nq) >= 0; });
+      }) && (s += 10);
       var subq = terms.length === 1 && terms[0].length >= 2 &&
         (subseq(terms[0], en) || subseq(terms[0], fn) ||
          (e.aliases || []).some(function (a) { return subseq(terms[0], norm(a)); }));
@@ -209,6 +213,29 @@
       last = m.index + m[0].length;
     }
     return out + esc(text.slice(last));
+  }
+
+  /* ---------- 条目表格 ---------- */
+  /* table = { title, head: [表头...], code: [按代码样式显示的列号(从0数)], w: [各列宽度%(可选)], rows: [[单元格...], ...] }
+     code 列按纯文本转义; 其余列与 pitfalls 一样允许 <b><code> 标签 */
+  function tableHtml(t) {
+    var code = t.code || [];
+    function cell(c, i) {
+      var isCode = code.indexOf(i) >= 0;
+      return '<td' + (isCode ? ' class="c"' : '') + '>' + (isCode ? esc(c) : c) + '</td>';
+    }
+    var cols = (t.w || []).map(function (p) { return '<col' + (p ? ' style="width:' + p + '%"' : '') + '>'; }).join('');
+    return '<div class="card tbl-wrap"><table class="cmp' + (cols ? ' wtbl' : '') + '">' + (cols ? '<colgroup>' + cols + '</colgroup>' : '') + '<thead><tr>' +
+      (t.head || []).map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' +
+      (t.rows || []).map(function (r) { return '<tr>' + r.map(cell).join('') + '</tr>'; }).join('') +
+      '</tbody></table></div>';
+  }
+  function tableCells(e) {
+    var t = e.table;
+    if (!t) return [];
+    return [t.title || ''].concat(t.head || [])
+      .concat([].concat.apply([], (t.rows || []).map(function (r) { return r.map(String); })));
   }
 
   /* ---------- 复制按钮 ---------- */
@@ -282,7 +309,7 @@
 
   /* 「速查」栏目内部默认顺序（用户拖动顺序 customOrder 优先） */
   var DEFAULT_QCAT_ORDER = ['builtins', 'concurrent', 'zipfile', 'jupyter', 'envmgmt',
-    'linux', 'git', 'templates', 'markdown', 'frontend', 'llmapi', 'vscode'];
+    'linux', 'git', 'templates', 'markdown', 'frontend', 'llmapi', 'vscode', 'numpy-pandas'];
 
   function orderedModules(cat) {
     var mods = [];
@@ -758,7 +785,10 @@
         '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">' +
         '<div class="card" style="padding:10px;width:170px">' + CHART_THUMBS[e.thumb]() + '</div>' +
         '<span style="font-size:12px;color:var(--muted)">示意图，表达图形大意；真实效果见官方图库（学习案例页有链接）。</span>' +
-        '</div></div>';
+          '</div></div>';
+    }
+    if (e.table && e.table.rows && e.table.rows.length) {
+      html += '<div class="sec"><h2>📊 ' + esc(e.table.title || '对照表') + '</h2>' + tableHtml(e.table) + '</div>';
     }
     if (e.params && e.params.length) {
       html += '<div class="sec"><h2>⚙️ 参数详解</h2><div class="card"><table class="params">' +

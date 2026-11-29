@@ -287,3 +287,61 @@ MODULES.push({
     },
   ],
 });
+
+MODULES.push({
+  id: 'importlib', name: 'importlib', icon: '📦', category: '标准库',
+  doc: 'https://docs.python.org/zh-cn/3/library/importlib.html',
+  desc: '按文件路径动态加载模块：不用把脚本挪进包里就能 import，批量调用历史脚本/插件的事实标准。',
+  install: false,
+  aliases: ['动态加载', 'spec_from_file_location', '按路径import'],
+  tips: [
+    '三步定式：<code>spec_from_file_location</code> → <code>module_from_spec</code> → <code>exec_module</code>，写熟了到处能用。',
+    '和 sys.path.append + import 的区别：不污染 sys.path、不怕同名模块冲突，指定谁就是谁。',
+  ],
+  entries: [
+    {
+      name: '按路径加载', sig: 'spec_from_file_location(名字, 路径) / module_from_spec(spec) / spec.loader.exec_module(m)',
+      brief: '把任意 .py 当模块加载：调别人脚本里的函数不用改对方代码。',
+      examples: [
+        { title: '', code: `import importlib.util\nfrom pathlib import Path\n\nspec = importlib.util.spec_from_file_location('h', Path('D:/历史脚本/ll_Huber.py'))\nh = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(h)      # 此刻对方脚本顶层代码才开始执行\n\nh.train(data_dir)               # 像普通模块一样调用\nprint(h.CONSTANT)\n\n# 批量加载一个目录下的脚本:\nmods = {}\nfor p in Path('scripts').glob('v*.py'):\n    s = importlib.util.spec_from_file_location(p.stem, p)\n    m = importlib.util.module_from_spec(s)\n    s.loader.exec_module(m)\n    mods[p.stem] = m            # {'v1': <module>, 'v2': <module>}` },
+      ],
+      pitfalls: [
+        '<b>exec_module 之前模块里的代码一行都不会跑</b>——函数是定义了，但模块级常量还没初始化，忘了 exec 就 AttributeError。',
+        '同一个 spec <b>只能 exec_module 一次</b>；要重新加载就重新 spec_from_file_location 一套新的。',
+        '对方脚本顶层如果有 input()/死循环/副作用（写文件、连库），exec_module 时就会执行——加载来路不明的脚本等于运行它。',
+        '动态加载的模块不在 sys.modules 里时，pickle/joblib 反序列化它定义的对象会找不到类；需要持久化就先 sys.modules[名字] = m。',
+      ],
+      related: [],
+      tags: ['动态加载', '按路径', '插件', 'importlib'],
+    },
+  ],
+});
+
+MODULES.push({
+  id: 'warnings', name: 'warnings', icon: '🔕', category: '标准库',
+  doc: 'https://docs.python.org/zh-cn/3/library/warnings.html',
+  desc: '警告控制：批量出报告/跑网格搜索时静音已知无害的告警，让输出只剩有用信息。',
+  install: false,
+  aliases: ['警告', 'filterwarnings', 'ConvergenceWarning'],
+  tips: [
+    '先问一句"这警告该不该修"：<b>收敛警告的正解是调 max_iter/归一化</b>，静音只用于输出洁癖场景（批量报告、定时巡检）。',
+    '精准静音比一刀切好：filterwarnings 带 category 参数，只关已知无害的那类。',
+  ],
+  entries: [
+    {
+      name: 'filterwarnings', sig: "warnings.filterwarnings('ignore') / filterwarnings('ignore', category=FutureWarning)",
+      brief: '静音警告：全局关、只关某类、临时关三种用法。',
+      examples: [
+        { title: '', code: `import warnings\n\nwarnings.filterwarnings('ignore')                 # 全关(输出干净了, 但真问题也看不见)\n\nwarnings.filterwarnings('ignore',                 # 只关某类(推荐)\n                        category=FutureWarning)\n\n# 只在一段代码里静音, 出了 with 恢复原样:\nfrom sklearn.exceptions import ConvergenceWarning\nwith warnings.catch_warnings():\n    warnings.simplefilter('ignore', ConvergenceWarning)\n    model.fit(X, y)                               # 只有这里安静\n\n# 把警告当异常抓(排查谁在发警告):\nwith warnings.catch_warnings():\n    warnings.simplefilter('error')\n    risky_call()` },
+      ],
+      pitfalls: [
+        '<b>全局 ignore 会把 FutureWarning/DeprecationWarning 一起吞掉</b>，库升级后 API 悄悄失效才发现不了——长期脚本用带 category 的精准静音。',
+        '<code>filterwarnings("ignore")</code> 是<b>修改全局状态</b>，写进库/模块顶层会影响整个进程；脚本自己的 main 里用没问题，库代码要用 catch_warnings 局部关。',
+        'warnings 只打印一次同类告警（默认 "default" 过滤器有去重），批量循环里"没警告"≠"没发生"，需要时 simplefilter("always")。',
+        '跑实验想让警告带出处：<code>warnings.filterwarnings("always")</code> 加 <code>-W error::FutureWarning</code> 命令行参数，让旧 API 直接炸出来。',
+      ],
+      related: [],
+      tags: ['警告', '静音', '输出', 'filterwarnings'],
+    },
+  ],
+});
