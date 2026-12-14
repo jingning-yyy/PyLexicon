@@ -345,8 +345,152 @@ plt.show()` },
         '两条轴各配一个颜色体系（轴标签/刻度同色），否则读者分不清哪条线对应哪根轴。',
         '双轴容易造成"虚假相关"的视觉误导，报告里谨慎使用。',
       ],
-      related: ['subplots', '标题图例'],
+      related: ['subplots', '标题图例', '坐标轴与刻度'],
       tags: ['双轴', '对比'],
+    },
+    {
+      name: '坐标轴与刻度', sig: "ax.set_xlim/ylim / ax.set_xscale('log') / ax.tick_params() / matplotlib.ticker",
+      brief: '精细控制坐标范围、对数轴、刻度格式（百分比/千分位/自定义单位）、主次网格和去边框。',
+      table: {
+        title: '常用刻度格式器与定位器 (import matplotlib.ticker as mticker)',
+        head: ['类 / 方法', '用途', '常见写法'],
+        code: [0, 2],
+        w: [26, 30, 44],
+        rows: [
+          ['PercentFormatter', '小数直接显示为百分比', "mticker.PercentFormatter(xmax=1, decimals=0)"],
+          ['StrMethodFormatter', '按 Python format 串格式化', "mticker.StrMethodFormatter('{x:,.0f}')"],
+          ['FuncFormatter', '任意自定义函数（如换算为“万”）', "mticker.FuncFormatter(lambda v, _: f'{v/1e4:.1f}万')"],
+          ['MaxNLocator', '限制最多显示 N 个主刻度', 'mticker.MaxNLocator(nbins=5, integer=True)'],
+          ['MultipleLocator', '按固定步长打刻度', 'mticker.MultipleLocator(0.5)'],
+          ['ax.invert_yaxis()', '反转 y 轴方向（排名/深度常用）', 'ax.invert_yaxis()'],
+        ],
+      },
+      examples: [
+        { title: '范围 + 对数轴 + 百分比/千分位 + 去上右边框', code: `import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
+import numpy as np
+
+x = np.linspace(1, 100, 50)
+y = np.linspace(0.05, 0.95, 50)
+fig, ax = plt.subplots()
+ax.plot(x, y)
+ax.set_xlim(1, 100); ax.set_ylim(0, 1)
+ax.set_xscale('log')                                               # 对数 x 轴
+ax.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1, decimals=0))
+ax.xaxis.set_major_formatter(mticker.StrMethodFormatter('{x:,.0f}'))
+ax.tick_params(axis='x', labelrotation=30, labelsize=9)            # 刻度旋转+字号
+ax.minorticks_on()                                                 # 开启次刻度
+ax.grid(True, which='major', alpha=0.4)
+ax.grid(True, which='minor', alpha=0.15, ls=':')
+ax.spines[['top', 'right']].set_visible(False)                     # 去掉上/右框线
+plt.show()` },
+        { title: '自定义单位（万）+ 限制刻度数 + 反转轴', code: `import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
+
+fig, ax = plt.subplots()
+ax.bar(['北京', '上海', '广州'], [12000, 35000, 28000])
+ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f'{v/1e4:.1f}万'))
+ax.yaxis.set_major_locator(mticker.MaxNLocator(nbins=5))
+ax.invert_yaxis()                                                  # 倒序(排名/深度图常用)
+plt.show()` },
+      ],
+      pitfalls: [
+        '调 <code>ax.set_xticklabels(...)</code> 前最好先固定 <code>ax.set_xticks(...)</code>，否则 matplotlib 会报 FixedFormatter 警告；只改旋转角度优先用 <code>ax.tick_params(axis="x", labelrotation=30)</code>。',
+        '对数轴（<code>set_xscale("log")</code>）不能包含 0 或负数，负数会被 silently 忽略，数据跨零点用 <code>symlog</code>。',
+        '<code>PercentFormatter(xmax=1)</code> 表示 0.25 显示为 25%；如果数据本身已经是 25 而不是 0.25，要设 <code>xmax=100</code>。',
+      ],
+      related: ['subplots', '日期轴', '标题图例'],
+      tags: ['坐标轴', '刻度', 'ticker', '对数轴', 'spines'],
+    },
+    {
+      name: 'GridSpec与拼图', thumb: 'grid', sig: "plt.subplot_mosaic([[...]]) / gridspec.GridSpec(r, c) / ax.inset_axes([x, y, w, h])",
+      brief: '不规则多图排版：字符网格拼图、跨行跨列子图、以及“图中图”局部放大框。',
+      examples: [
+        { title: 'subplot_mosaic：用二维字符画排版（最直观，推荐）', code: `import matplotlib.pyplot as plt
+import numpy as np
+
+fig, axd = plt.subplot_mosaic(
+    [['main', 'main', 'side'],
+     ['bot1', 'bot2', 'side']],
+    figsize=(8, 4), layout='constrained',
+    gridspec_kw={'width_ratios': [1, 1, 0.8]}
+)
+axd['main'].plot([1, 2, 3], [2, 5, 3])
+axd['side'].barh(['X', 'Y'], [3, 5])
+axd['bot1'].scatter([1, 2, 3], [1, 3, 2])
+axd['bot2'].hist(np.random.randn(60), bins=15)
+plt.show()` },
+        { title: 'GridSpec：按切片跨行/跨列控制比例', code: `import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
+
+fig = plt.figure(figsize=(8, 5), layout='constrained')
+gs = gridspec.GridSpec(2, 3, figure=fig, width_ratios=[2, 1, 1], height_ratios=[1, 1.5])
+ax_left = fig.add_subplot(gs[:, 0])          # 占满左列两行
+ax_top  = fig.add_subplot(gs[0, 1:])         # 右上跨两列
+ax_b1   = fig.add_subplot(gs[1, 1])
+ax_b2   = fig.add_subplot(gs[1, 2])
+ax_left.plot([1, 2, 3], [1, 4, 2])
+ax_top.bar(['A', 'B'], [3, 5])
+plt.show()` },
+        { title: 'inset_axes：图中图局部放大 + 连线指示框', code: `import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 10, 200)
+y = np.exp(-((x - 5) ** 2) / 0.2) + 0.05 * np.sin(8 * x)
+fig, ax = plt.subplots()
+ax.plot(x, y)
+
+axins = ax.inset_axes([0.55, 0.45, 0.4, 0.45])   # [左, 下, 宽, 高], 占主图比例
+axins.plot(x, y)
+axins.set_xlim(4.2, 5.8); axins.set_ylim(0.2, 1.05)
+ax.indicate_inset_zoom(axins, edgecolor='gray')   # 画放大框与连线
+plt.show()` },
+      ],
+      pitfalls: [
+        '<code>layout="constrained"</code> 比 <code>plt.tight_layout()</code> 更能妥善处理不规则拼图和 colorbar 间距，两者不要混用。',
+        '<code>subplot_mosaic</code> 里用点号 <code>"."</code> 可留空白占位格；同名字符串必须组成矩形区域。',
+        '<code>inset_axes</code> 的坐标是主图轴域比例（0~1），避开曲线密集区即可。',
+      ],
+      related: ['subplots', 'twinx 双轴', '坐标轴与刻度'],
+      tags: ['GridSpec', 'subplot_mosaic', '拼图', '局部放大', 'inset'],
+    },
+    {
+      name: '日期轴', sig: "matplotlib.dates: AutoDateLocator / ConciseDateFormatter / DayLocator / DateFormatter",
+      brief: '时间序列横轴美化：自动简写重复年月、按固定天/周/月打刻度、自动斜排防重叠。',
+      examples: [
+        { title: '推荐默认：AutoDateLocator + ConciseDateFormatter（最干净）', code: `import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+import pandas as pd, numpy as np
+
+dates = pd.date_range('2026-01-01', periods=90, freq='D')
+vals = np.cumsum(np.random.randn(90)) + 100
+fig, ax = plt.subplots(figsize=(8, 3.5))
+ax.plot(dates, vals)
+
+loc = mdates.AutoDateLocator(minticks=4, maxticks=8)
+ax.xaxis.set_major_locator(loc)
+ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(loc))   # 年份只在切换处标一次
+fig.autofmt_xdate(rotation=25)                                   # 自动斜排并留边距
+plt.show()` },
+        { title: '固定间隔刻度（如每 5 天主刻度 + 每天次刻度）', code: `import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+import pandas as pd, numpy as np
+
+dates = pd.date_range('2026-01-01', periods=30, freq='D')
+fig, ax = plt.subplots()
+ax.plot(dates, np.arange(30))
+ax.xaxis.set_major_locator(mdates.DayLocator(interval=5))
+ax.xaxis.set_major_formatter(mdates.DateFormatter('%m-%d'))
+ax.xaxis.set_minor_locator(mdates.DayLocator(interval=1))
+plt.show()` },
+      ],
+      pitfalls: [
+        '日期列如果是<b>字符串</b>（如 <code>"2026-01-01"</code>）而非 datetime，<code>mdates</code> 完全不会生效，先 <code>pd.to_datetime()</code>。',
+        '<code>fig.autofmt_xdate()</code> 会同时处理底部留白和标签右对齐，比手写 <code>plt.xticks(rotation=30)</code> 更省心；多子图但未共享 x 轴时它会隐藏非底行刻度，此时改用 <code>ax.tick_params(axis="x", labelrotation=25)</code>。',
+        '跨度从小时到数年切换频繁时，<code>ConciseDateFormatter</code> 比手写 <code>DateFormatter</code> 明显更整齐。',
+      ],
+      related: ['坐标轴与刻度', 'plot', 'subplots'],
+      tags: ['日期', '时间序列', 'mdates', '刻度'],
     },
   ],
 });
@@ -356,10 +500,10 @@ MODULES.push({
   doc: 'https://seaborn.pydata.org/',
   desc: '基于 matplotlib 的统计可视化库：更少的代码画出更好看的统计图。',
   install: 'pip install seaborn',
-  aliases: ['seaborns', 'sns'],
+  aliases: ['seaborns', 'sns', 'FacetGrid', 'facetplot', 'PairGrid', 'JointGrid', '分面', '组合图', 'clustermap'],
   tips: [
     '约定 <code>import seaborn as sns</code>；seaborn 的图可以直接当 matplotlib 对象继续加工（plt.title / plt.savefig 照用）。',
-    '统计图函数分三族：relplot（关系）、displot（分布）、catplot（类别）；xxxplot 是不带分面的底层版。',
+    '三层接口速记：<b>Axes 级</b>（<code>scatterplot/boxplot</code>，画在单个 ax，可叠加）→ <b>Figure 级</b>（<code>relplot/displot/catplot/lmplot</code>，自带分面）→ <b>网格底层</b>（<code>FacetGrid/PairGrid/JointGrid</code>，自由组合多层图与自定义函数）。',
   ],
   entries: [
     {
@@ -405,63 +549,88 @@ MODULES.push({
         { title: '', code: `sns.displot(data=df, x='年龄', hue='性别', kde=True, bins=30)\n# 只叠加一条密度曲线:\nsns.kdeplot(data=df, x='收入', fill=True)\n# 二维联合分布:\nsns.jointplot(data=df, x='年龄', y='收入', kind='scatter')` },
       ],
       pitfalls: [
-        'displot 是 figure 级（返回 FacetGrid），plt.tight_layout() 对它无效，用 <code>g.tight_layout()</code>。',
+        'displot 是 figure 级（返回 FacetGrid），带外置图例时推荐用 <code>g.tight_layout()</code> 或 <code>g.figure.tight_layout()</code> 防止裁切。',
         'kde 曲线可能画出负值区域（核平滑副作用），数据非负时注意解释。',
       ],
-      related: ['relplot', 'catplot'],
+      related: ['relplot', 'catplot', 'FacetGrid'],
       tags: ['分布', '直方图', '密度'],
     },
     {
       name: 'catplot', thumb: 'box', sig: "sns.catplot(data=df, x=, y=, hue=, kind='box'/'violin'/'bar'/'count'/'strip', col=)",
       brief: '类别图一族：箱线、小提琴、计数、条形等，按 kind 切换。',
       examples: [
-        { title: '', code: `sns.catplot(data=df, x='城市', y='金额', kind='box')     # 箱线: 看分布+离群点\nsns.catplot(data=df, x='城市', kind='count')             # 计数柱状\nsns.catplot(data=df, x='城市', y='金额', kind='bar')     # 均值+置信区间\nplt.xticks(rotation=30)   # 类别名太长时斜着放` },
+        { title: '', code: `g = sns.catplot(data=df, x='城市', y='金额', kind='box')  # 箱线: 看分布+离群点
+g.set_xticklabels(rotation=30)                             # 分面时也能把所有子图刻度一起转
+sns.catplot(data=df, x='城市', kind='count')                # 计数柱状
+sns.catplot(data=df, x='城市', y='金额', kind='bar')        # 均值+置信区间` },
       ],
       pitfalls: [
         '<b>sns.barplot 画的是均值±置信区间，不是计数！</b>要计数用 countplot —— 最常见的误用。',
+        '分面 <code>catplot(col=...)</code> 下调用 <code>plt.xticks(rotation=30)</code> 只会旋转最后一个子图，必须用 <code>g.set_xticklabels(rotation=30)</code>。',
         'boxplot 的"须"外点才是离群值，箱体是四分位距；想并排看分布形状用 violin。',
       ],
-      related: ['displot', 'heatmap'],
+      related: ['displot', 'heatmap', 'FacetGrid'],
       tags: ['箱线图', '类别', '计数'],
     },
     {
       name: 'heatmap', thumb: 'heatmap', sig: "sns.heatmap(data, annot=True, fmt='.2f', cmap='RdBu_r', vmin=, vmax=, center=0)",
       brief: '热力图：矩阵数据可视化，相关系数矩阵的标配画法。',
       examples: [
-        { title: '相关系数矩阵', code: `import seaborn as sns\nimport matplotlib.pyplot as plt\ncorr = df[['年龄', '收入', '消费']].corr()\nsns.heatmap(corr, annot=True, fmt='.2f', cmap='RdBu_r', vmin=-1, vmax=1, center=0)\nplt.title('相关性矩阵')\nplt.show()` },
+        { title: '相关系数矩阵', code: `import seaborn as sns
+import matplotlib.pyplot as plt
+corr = df[['年龄', '收入', '消费']].corr()
+sns.heatmap(corr, annot=True, fmt='.2f', cmap='RdBu_r', vmin=-1, vmax=1, center=0)
+plt.title('相关性矩阵')
+plt.show()` },
+        { title: '只看下三角（掩码去重复对称半区）', code: `import numpy as np, seaborn as sns, matplotlib.pyplot as plt
+corr = df[['年龄', '收入', '消费', '金额', '销量']].corr()
+mask = np.triu(np.ones_like(corr, dtype=bool))   # True 的格子隐藏
+fig, ax = plt.subplots(figsize=(5, 4))
+sns.heatmap(corr, mask=mask, annot=True, fmt='.2f', cmap='coolwarm',
+            vmin=-1, vmax=1, center=0, square=True, ax=ax)
+plt.show()` },
       ],
       pitfalls: [
         '相关矩阵必须 <code>vmin=-1, vmax=1, center=0</code>，否则颜色映射不对称、视觉误导。',
         '<code>annot=True</code> 才显示数值，<code>fmt=".2f"</code> 控制小数位；数值很长时 fmt=".1f"。',
-        '热力图吃的是<b>矩阵</b>（DataFrame 即可），传原始长表要先 pivot。',
+        '热力图吃的是<b>矩阵</b>（DataFrame 即可），传原始长表要先 pivot；需要自动聚类重排行/列看 <code>clustermap</code>。',
       ],
-      related: ['catplot', 'set_theme'],
+      related: ['catplot', 'set_theme', 'clustermap'],
       tags: ['热力图', '相关性', '矩阵'],
     },
     {
-      name: 'pairplot', thumb: 'grid', sig: 'sns.pairplot(df, hue=None, vars=None, diag_kind="kde")',
-      brief: '多变量两两关系总览：对角线是分布，非对角是两两散点。',
+      name: 'pairplot', thumb: 'grid', sig: 'sns.pairplot(df, hue=None, vars=None, diag_kind="kde", corner=False)',
+      brief: '多变量两两关系总览：对角线是分布，非对角是两两散点；底层即 PairGrid。',
       examples: [
-        { title: '', code: `sns.pairplot(df[['年龄', '收入', '消费', '类别']], hue='类别')\nplt.show()` },
+        { title: '', code: `sns.pairplot(df[['年龄', '收入', '消费', '类别']], hue='类别', corner=True)
+plt.show()` },
       ],
       pitfalls: [
-        '变量一多图巨大且慢，用 <code>vars=[...]</code> 只挑关心的列（一般 ≤6 列）。',
-        '大数据量先抽样再画，否则渲染几十秒。',
+        '变量一多图巨大且慢，用 <code>vars=[...]</code> 只挑关心的列（一般 ≤6 列）；加 <code>corner=True</code> 只画下三角省一半空间。',
+        '想让上三角/下三角画不同图（如散点+KDE、或上三角写相关系数 r）直接切到底层 <code>PairGrid</code>。',
       ],
-      related: ['relplot', 'heatmap'],
+      related: ['PairGrid', 'relplot', 'heatmap'],
       tags: ['多变量', '矩阵图', '探索'],
     },
     {
-      name: '图尺寸与保存', sig: "plt.figure(figsize=(w, h)) / g.fig.set_size_inches(w, h) / plt.savefig()",
+      name: '图尺寸与保存', sig: "plt.figure(figsize=(w, h)) / g.figure.set_size_inches(w, h) / g.savefig()",
       brief: '控制 seaborn 图的大小和导出（figure 级与 axes 级 API 不同）。',
       examples: [
-        { title: '', code: `# axes 级(scatterplot 等): 先建 figure\nplt.figure(figsize=(10, 5))\nsns.scatterplot(data=df, x='x', y='y')\nplt.savefig('a.png', dpi=300, bbox_inches='tight')\n\n# figure 级(relplot/displot/catplot): 用 height/aspect 或事后调\ng = sns.relplot(data=df, x='x', y='y', height=5, aspect=2)  # 宽=高*2\ng.savefig('b.png', dpi=300)` },
+        { title: '', code: `# axes 级(scatterplot 等): 先建 figure
+plt.figure(figsize=(10, 5))
+sns.scatterplot(data=df, x='x', y='y')
+plt.savefig('a.png', dpi=300, bbox_inches='tight')
+
+# figure 级(relplot/displot/catplot/FacetGrid): 用 height/aspect 或事后调
+g = sns.relplot(data=df, x='x', y='y', height=5, aspect=2)  # 宽=高*2
+g.figure.set_size_inches(10, 5)
+g.savefig('b.png', dpi=300)` },
       ],
       pitfalls: [
-        'relplot/displot/catplot 不吃 plt.figure 的 figsize，要用 <code>height + aspect</code> 参数。',
-        '保存前 <code>plt.tight_layout()</code> 防标签被裁掉（FacetGrid 用 g.tight_layout()）。',
+        'relplot/displot/catplot/FacetGrid 不吃 plt.figure 的 figsize，要用 <code>height + aspect</code> 参数（每个子图的高与宽高比）。',
+        '新版本推荐 <code>g.figure</code>（旧属性 <code>g.fig</code> 仍指向同一对象）；保存前 <code>g.tight_layout()</code> 防外置图例或标签被裁。',
       ],
-      related: ['set_theme', 'relplot'],
+      related: ['set_theme', 'relplot', 'FacetGrid'],
       tags: ['尺寸', '保存', '导出'],
     },
     {
@@ -496,7 +665,7 @@ plt.show()` },
         'jointplot 返回 JointGrid，plt.title 直接设不上：用 <code>g.figure.suptitle("标题")</code>。',
         '大数据量 kind="hex"/"kde" 比默认 scatter 可读。',
       ],
-      related: ['displot', 'pairplot'],
+      related: ['displot', 'pairplot', 'JointGrid'],
       tags: ['联合分布', '边缘分布'],
     },
     {
@@ -515,8 +684,190 @@ sns.swarmplot(data=df, x='城市', y='金额', size=3)` },
         'axes 级 API 连续调用画在同一张图上即可叠加。',
         '<b>swarmplot 样本上万会非常慢</b>，大数据用 stripplot。',
       ],
-      related: ['catplot'],
+      related: ['catplot', 'FacetGrid'],
       tags: ['散点', '类别', '叠加'],
+    },
+    {
+      name: 'FacetGrid', thumb: 'grid', sig: "g = sns.FacetGrid(df, row=, col=, hue=, col_wrap=, height=3, aspect=1.2) → g.map_dataframe(fn, ...)",
+      brief: '分面网格底层引擎：按行/列拆分数据画子图矩阵，支持在同一子图里叠加多层图、参考线或自定义函数。',
+      aliases: ['facetplot', '分面图', '组合子图', 'map_dataframe'],
+      table: {
+        title: 'seaborn 分面 / 组合网格全家福对比',
+        head: ['对象 / 函数', '适用场景', '能叠多层图？', '常用绘制入口'],
+        code: [0, 3],
+        w: [24, 32, 14, 30],
+        rows: [
+          ['relplot / displot / catplot / lmplot', '单种图直接按 col/row 分面（最省事）', '否（单一 kind）', 'facet_kws=dict(sharey=False)'],
+          ['FacetGrid', '同一子图叠多层（如散点+拟合+参考线）或塞自定义函数', '<b>可以</b>（多次 map）', 'g.map_dataframe(sns.xxx, x=, y=)'],
+          ['PairGrid', '多变量两两矩阵，上下三角/对角画不同图', '<b>可以</b>', 'g.map_upper / map_lower / map_diag'],
+          ['JointGrid', '中央主图 + 上/右边缘分布，可分别定制或叠加', '<b>可以</b>', 'g.plot_joint / g.plot_marginals'],
+        ],
+      },
+      params: [
+        { n: 'row / col', t: '列名', d: '按这两列的取值拆成多行/多列子图' },
+        { n: 'hue', t: '列名', d: '子图内再按该列分组着色' },
+        { n: 'col_wrap', t: 'int', d: '只设 col 且类别很多时，每行最多放几个子图自动折行' },
+        { n: 'height / aspect', t: 'float', d: '每个子图的高度（英寸）和宽高比，单格宽 = height * aspect', dflt: '3 / 1' },
+        { n: 'sharex / sharey', t: 'bool', d: '各子图是否共享坐标范围，量纲不同时设 False', dflt: 'True' },
+        { n: 'col_order / row_order', t: 'list', d: '显式固定分面子图的排列顺序' },
+      ],
+      examples: [
+        { title: '同一子图叠加多层（散点 + 回归线 + 参考线）+ 标题/图例', code: `import seaborn as sns
+
+g = sns.FacetGrid(df, row='季度', col='城市', hue='渠道',
+                  height=3, aspect=1.2, sharey=False)
+g.map_dataframe(sns.scatterplot, x='广告投入', y='销量', alpha=0.7)
+g.map_dataframe(sns.regplot, x='广告投入', y='销量', scatter=False, ci=None)  # 叠加拟合线
+g.refline(y=df['销量'].mean(), color='gray', linestyle='--')                  # 全局参考线
+g.set_titles(row_template='{row_name}', col_template='{col_name}')
+g.set_axis_labels('广告投入 (万)', '销量')
+g.set(xlim=(0, 55), ylim=(0, 220))
+g.add_legend(title='渠道')
+g.figure.suptitle('各城市×季度 投放与销量', y=1.02)` },
+        { title: '多列折行 col_wrap + 自定义统计标注 + 移动图例', code: `import seaborn as sns, matplotlib.pyplot as plt
+
+# 1. 多列自动折行 + 统一旋转刻度
+g = sns.FacetGrid(df, col='月份', col_wrap=3, height=2.6, aspect=1.1,
+                  col_order=[1, 2, 3, 4, 5, 6])
+g.map_dataframe(sns.histplot, x='金额', bins=15, kde=True)
+g.set_titles('{col_name} 月')
+g.set_xticklabels(rotation=30)
+
+# 2. 自定义函数: 每格叠加该组均值线和文字; axes_dict 逐格微调 + 移动图例
+def add_mean_label(data, **kws):
+    ax = plt.gca()
+    m = data['销量'].mean()
+    ax.axhline(m, color='crimson', ls='--')
+    ax.text(0.05, 0.88, f'均值={m:.1f}', transform=ax.transAxes, fontsize=9)
+
+g2 = sns.FacetGrid(df, col='城市', hue='渠道', height=3)
+g2.map_dataframe(sns.scatterplot, x='广告投入', y='销量')
+g2.map_dataframe(add_mean_label)
+for city, ax in g2.axes_dict.items():
+    ax.set_title(f'城市: {city}')
+g2.add_legend()
+sns.move_legend(g2, 'upper center', bbox_to_anchor=(0.5, 1.08), ncol=2, frameon=False)` },
+        { title: '高层函数透传 FacetGrid 参数 (facet_kws)', code: `g = sns.relplot(data=df, x='广告投入', y='销量', col='城市', kind='scatter',
+                facet_kws=dict(sharey=False, margin_titles=True))
+g.set_titles(col_template='{col_name}')` },
+      ],
+      pitfalls: [
+        '<b>优先用 <code>map_dataframe</code> 而非 <code>map</code></b>：<code>map_dataframe</code> 直接把分组后的 DataFrame 传给 seaborn 函数（支持 <code>x=, y=</code> 关键字）；<code>map</code> 传位置数组，适合 <code>plt.scatter</code> 这类 matplotlib 函数。',
+        '<code>col_wrap</code> 不能和 <code>row</code> 同时使用，否则直接报错。',
+        '旋转分面刻度必须用 <code>g.set_xticklabels(rotation=30)</code>，用 <code>plt.xticks</code> 只会转最后一个子图。',
+        '<code>g.add_legend()</code> 要放在 <code>map_dataframe</code> <b>之后</b>调，否则还没绘制元素、图例为空。',
+      ],
+      related: ['PairGrid', 'JointGrid', 'relplot', 'catplot', '图尺寸与保存'],
+      tags: ['FacetGrid', 'facetplot', '分面', '组合图', '多子图'],
+    },
+    {
+      name: 'PairGrid', thumb: 'grid', sig: "g = sns.PairGrid(df, vars=, x_vars=, y_vars=, hue=, corner=False, diag_sharey=False)",
+      brief: '两两变量组合矩阵底层网格：上下三角和对角线分别映射不同图表（如上三角散点、下三角等高线、对角直方图）。',
+      aliases: ['pairgrid', '上下三角', '组合矩阵'],
+      params: [
+        { n: 'vars', t: 'list', d: '参与两两配对的列名列表（方阵）' },
+        { n: 'x_vars / y_vars', t: 'list', d: '分别指定横纵变量，画非方阵交叉网格（如特征 × 目标）' },
+        { n: 'hue', t: '列名', d: '按分类列分组配色' },
+        { n: 'corner', t: 'bool', d: 'True 时只保留下三角+对角线，去掉重复的上三角', dflt: 'False' },
+        { n: 'diag_sharey', t: 'bool', d: '对角线分布图是否与非对角线共享 y 轴（几乎总是设 False）', dflt: 'True' },
+      ],
+      examples: [
+        { title: '上三角散点 + 下三角 KDE 等高线 + 对角直方图', code: `import seaborn as sns
+
+g = sns.PairGrid(df[['年龄', '收入', '消费', '类别']], hue='类别',
+                 diag_sharey=False, height=2.5)
+g.map_upper(sns.scatterplot, s=20, alpha=0.6)
+g.map_lower(sns.kdeplot, levels=4)
+g.map_diag(sns.histplot, kde=True, element='step')
+g.add_legend()` },
+        { title: '上三角写相关系数 r + 下三角散点 & 非方阵交叉网格', code: `import numpy as np, seaborn as sns, matplotlib.pyplot as plt
+
+def show_corr(x, y, **kws):
+    r = np.corrcoef(x, y)[0, 1]
+    ax = plt.gca()
+    ax.annotate(f'r = {r:.2f}', xy=(0.5, 0.5), xycoords=ax.transAxes,
+                ha='center', va='center', fontsize=12)
+
+g = sns.PairGrid(df[['年龄', '收入', '消费']], diag_sharey=False, height=2.4)
+g.map_lower(sns.scatterplot, s=15, alpha=0.6)
+g.map_diag(sns.histplot, kde=True)
+g.map_upper(show_corr)
+
+# 非方阵: 只看指定特征列 vs 多个目标列
+g_rect = sns.PairGrid(df, x_vars=['年龄', '收入'], y_vars=['消费', '金额'],
+                      hue='性别', height=2.8)
+g_rect.map(sns.scatterplot, alpha=0.7)
+g_rect.add_legend()` },
+      ],
+      pitfalls: [
+        '画直方图/KDE 在对角线时务必设 <code>diag_sharey=False</code>，否则对角线会被非对角线的数值 y 轴压扁。',
+        '设了 <code>corner=True</code> 后，上三角位置的 <code>g.axes[i, j]</code> 是 <code>None</code>，手动遍历 <code>g.axes.flat</code> 时要先 <code>if ax is not None</code>。',
+        '如果只需要普通散点矩阵不需要上下三角差异，直接 <code>sns.pairplot(..., corner=True)</code> 更短。',
+      ],
+      related: ['pairplot', 'FacetGrid', 'JointGrid'],
+      tags: ['PairGrid', '组合图', '矩阵图', '上下三角', '相关性'],
+    },
+    {
+      name: 'JointGrid', thumb: 'joint', sig: "g = sns.JointGrid(data=df, x=, y=, hue=, height=5, ratio=4, space=0.1)",
+      brief: '联合分布自定义网格：中央主图与上/右边缘分布拆开绘制，支持中央叠多层图或自由混搭边缘图类型。',
+      aliases: ['jointgrid', '联合网格', '边缘组合图'],
+      params: [
+        { n: 'ratio', t: 'int', d: '主图与边缘图的边长比例（越大边缘越窄）', dflt: '5' },
+        { n: 'space', t: 'float', d: '主图与边缘图之间的缝隙大小', dflt: '0.2' },
+        { n: 'marginal_ticks', t: 'bool', d: '是否在边缘图上显示数值刻度', dflt: 'False' },
+      ],
+      examples: [
+        { title: '中央叠加散点 + KDE 等高线，边缘画箱线图', code: `import seaborn as sns
+
+g = sns.JointGrid(data=df, x='收入', y='消费', height=5, ratio=4, space=0.1)
+g.plot_joint(sns.scatterplot, alpha=0.45, color='steelblue')
+g.plot_joint(sns.kdeplot, levels=5, color='crimson')         # 中央叠加第二层
+g.plot_marginals(sns.boxplot, color='lightsteelblue')        # 上/右边缘改为箱线图
+g.refline(x=df['收入'].mean(), y=df['消费'].mean(), color='gray', ls='--')` },
+        { title: '分组联合分布 + 边缘刻度 + 单独操作三个轴', code: `g = sns.JointGrid(data=df, x='收入', y='消费', hue='性别',
+                  height=5, marginal_ticks=True)
+g.plot_joint(sns.scatterplot, alpha=0.7)
+g.plot_marginals(sns.histplot, kde=True, alpha=0.4)
+g.ax_joint.set_xlabel('月收入 (万)')                          # 直接操作中央轴
+g.figure.suptitle('收入与消费联合分布', y=1.02)` },
+      ],
+      pitfalls: [
+        '<code>jointplot</code> 只能各选一种图；只要出现“中央想叠两层”或“中央散点+边缘箱线/小提琴”这种组合，就用 <code>JointGrid</code>。',
+        '三个子图分别挂在 <code>g.ax_joint</code>、<code>g.ax_marg_x</code>、<code>g.ax_marg_y</code> 上，微调标题/网格/范围直接找对应 ax。',
+      ],
+      related: ['jointplot', 'FacetGrid', 'PairGrid'],
+      tags: ['JointGrid', '联合分布', '边缘分布', '组合图'],
+    },
+    {
+      name: 'clustermap', thumb: 'heatmap', sig: "g = sns.clustermap(mat, z_score=0, cmap='vlag', center=0, row_colors=, method='ward')",
+      brief: '层次聚类热力图：自动按相似度对行/列聚类重排并附带树状图，高维特征/组学分析常用。',
+      params: [
+        { n: 'z_score', t: '0 / 1 / None', d: '0 按行做 z-score 标准化，1 按列标准化，None 不标准化' },
+        { n: 'standard_scale', t: '0 / 1 / None', d: '按行或列缩放到 [0, 1]（与 z_score 二选一）' },
+        { n: 'method / metric', t: 'str', d: "聚类连接方式（'ward'/'average'）与距离度量（'euclidean'/'cosine'）" },
+        { n: 'row_colors / col_colors', t: 'Series/list', d: '在行或列外侧加分组色条，直观对照已知标签' },
+        { n: 'dendrogram_ratio', t: 'float/tuple', d: '树状图占整图的宽/高比例，如 (0.2, 0.15)' },
+      ],
+      examples: [
+        { title: '行标准化 + 分组色条 + 取聚类重排索引', code: `import numpy as np, pandas as pd, seaborn as sns
+
+rng = np.random.default_rng(0)
+mat = pd.DataFrame(rng.normal(size=(12, 6)),
+                   columns=list('ABCDEF'), index=[f'S{i}' for i in range(12)])
+row_colors = pd.Series(['#e74c3c' if i < 6 else '#3498db' for i in range(12)], index=mat.index)
+
+g = sns.clustermap(mat, z_score=0, cmap='vlag', center=0,
+                   row_colors=row_colors, method='ward', metric='euclidean',
+                   figsize=(6, 6), dendrogram_ratio=(0.2, 0.15))
+order = g.dendrogram_row.reordered_ind   # 聚类后的行顺序索引` },
+      ],
+      pitfalls: [
+        '<code>clustermap</code> 底层调用 <code>scipy.cluster.hierarchy</code>，需已安装 <b>scipy</b>。',
+        '它是独立的 figure 级对象（ClusterGrid），<b>不能</b>放进 <code>plt.subplots</code> 的某个 <code>ax</code> 里；调热力图本体用 <code>g.ax_heatmap</code>。',
+        '行/列如果全为常数（方差为 0），开 <code>z_score</code> 会产生 NaN 导致聚类报错，先剔除常量特征。',
+      ],
+      related: ['heatmap', '图尺寸与保存'],
+      tags: ['聚类热力图', '树状图', '热力图', 'clustermap'],
     },
   ],
 });
