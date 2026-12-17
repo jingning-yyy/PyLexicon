@@ -234,7 +234,7 @@ MODULES.push({
           ['带位置下标', `for i, row in enumerate(a):`, `for i, row in enumerate(df.itertuples()):`, '<code>iterrows</code> 给的 i 是<b>行标签</b>，索引有洞或不是数字时不等于位置。'],
           ['逐元素', `for x in a.flat:\nfor (i, j), x in np.ndenumerate(a):`, `for x in s:                # 只能按列`, '<b><code>for x in df</code> 遍历的是列名</b>，不是行也不是元素；整表逐元素要先 <code>df.to_numpy().flat</code>。'],
           ['逐列', `for col in a.T:`, `for name in df:                  # 列名\nfor name, col in df.items():     # 列名 + 该列 Series`, ''],
-          ['更好的替代', '向量化 / 广播', '向量化、<code>.map()</code>、<code>.apply()</code>、<code>.str</code>、<code>.dt</code>', '两边原则一致：<b>能不写 Python 循环就不写</b>。'],
+          ['更好的替代', '向量化 / 广播', '向量化、.map()、.apply()、.str、.dt', '两边原则一致：<b>能不写 Python 循环就不写</b>。'],
         ],
       },
       pitfalls: [
